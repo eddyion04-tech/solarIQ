@@ -1,0 +1,258 @@
+
+<style>
+.tab-bar{display:flex;gap:4px;margin-bottom:1.5rem;border-bottom:0.5px solid var(--color-border-tertiary);padding-bottom:0}
+.tab{padding:8px 16px;font-size:13px;font-weight:500;border:none;background:none;color:var(--color-text-secondary);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.active{color:var(--color-text-primary);border-bottom-color:var(--color-text-primary)}
+.section{display:none}.section.active{display:block}
+.card{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:1rem 1.25rem;margin-bottom:1rem}
+.metric-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:1rem}
+.metric{background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:.75rem 1rem}
+.metric-label{font-size:12px;color:var(--color-text-secondary);margin:0 0 4px}
+.metric-value{font-size:20px;font-weight:500;color:var(--color-text-primary);margin:0}
+.metric-sub{font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0}
+.code-block{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:1rem;font-family:var(--font-mono);font-size:12px;color:var(--color-text-primary);white-space:pre;overflow-x:auto;margin:0 0 1rem;line-height:1.6}
+.badge{display:inline-block;font-size:11px;font-weight:500;padding:2px 8px;border-radius:4px}
+.badge-green{background:#EAF3DE;color:#27500A}
+.badge-amber{background:#FAEEDA;color:#633806}
+.badge-blue{background:#E6F1FB;color:#0C447C}
+.row-label{font-size:13px;color:var(--color-text-secondary)}
+.row-value{font-size:13px;font-weight:500;color:var(--color-text-primary);text-align:right}
+table.data{width:100%;border-collapse:collapse;font-size:13px}
+table.data td{padding:6px 0;border-bottom:0.5px solid var(--color-border-tertiary)}
+table.data td:last-child{text-align:right}
+table.data tr:last-child td{border-bottom:none}
+.appliance-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:0.5px solid var(--color-border-tertiary)}
+.appliance-row:last-child{border-bottom:none}
+.app-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.app-name{font-size:13px;font-weight:500;color:var(--color-text-primary);flex:1}
+.app-meta{font-size:12px;color:var(--color-text-secondary)}
+.bar-wrap{flex:1;background:var(--color-background-secondary);border-radius:4px;height:6px;overflow:hidden;min-width:60px}
+.bar-fill{height:100%;border-radius:4px}
+.slider-row{display:flex;align-items:center;gap:10px;margin-bottom:.75rem}
+.slider-label{font-size:13px;color:var(--color-text-secondary);width:110px;flex-shrink:0}
+.slider-val{font-size:13px;font-weight:500;color:var(--color-text-primary);width:52px;text-align:right;flex-shrink:0}
+canvas{display:block;width:100%!important}
+</style>
+
+<h2 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Energy tracking implementation guide with live solar simulator and appliance model</h2>
+
+<div class="tab-bar">
+  <button class="tab active" onclick="switchTab('gen')">Generation tracking</button>
+  <button class="tab" onclick="switchTab('cons')">Consumption model</button>
+  <button class="tab" onclick="switchTab('db')">Data schema</button>
+</div>
+
+<div id="gen" class="section active">
+  <div class="metric-row">
+    <div class="metric"><p class="metric-label">Peak output</p><p class="metric-value" id="peak-out">4.2 kW</p><p class="metric-sub">at solar noon</p></div>
+    <div class="metric"><p class="metric-label">Total today</p><p class="metric-value" id="total-out">18.4 kWh</p><p class="metric-sub">estimated</p></div>
+    <div class="metric"><p class="metric-label">Weather factor</p><p class="metric-value" id="wx-out">85%</p><p class="metric-sub">partly cloudy</p></div>
+  </div>
+
+  <div class="card" style="padding-bottom:.75rem">
+    <div class="slider-row"><span class="slider-label">Panel capacity</span><input type="range" min="1" max="10" step="1" value="5" id="sl-cap" style="flex:1" oninput="updateGen()"><span class="slider-val" id="lbl-cap">5 kW</span></div>
+    <div class="slider-row"><span class="slider-label">Cloud cover</span><input type="range" min="0" max="100" step="1" value="15" id="sl-cloud" style="flex:1" oninput="updateGen()"><span class="slider-val" id="lbl-cloud">15%</span></div>
+    <div class="slider-row" style="margin-bottom:0"><span class="slider-label">Tilt / orientation</span><input type="range" min="60" max="100" step="1" value="90" id="sl-tilt" style="flex:1" oninput="updateGen()"><span class="slider-val" id="lbl-tilt">90%</span></div>
+  </div>
+
+  <div class="card">
+    <canvas id="gen-chart" height="160"></canvas>
+  </div>
+
+  <div class="code-block" id="gen-code">Loading...</div>
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button onclick="sendPrompt('How do I connect to the SolarEdge API in Python?')">SolarEdge API ↗</button>
+    <button onclick="sendPrompt('How do I connect to the Enphase API in Python?')">Enphase API ↗</button>
+    <button onclick="sendPrompt('How do I schedule a cron job with APScheduler in FastAPI?')">APScheduler setup ↗</button>
+  </div>
+</div>
+
+<div id="cons" class="section">
+  <div class="metric-row">
+    <div class="metric"><p class="metric-label">Fixed load</p><p class="metric-value">0.38 kW</p><p class="metric-sub">always-on</p></div>
+    <div class="metric"><p class="metric-label">Schedulable</p><p class="metric-value" id="sched-total">5.5 kWh</p><p class="metric-sub">today's cycles</p></div>
+    <div class="metric"><p class="metric-label">Daily total</p><p class="metric-value">14.6 kWh</p><p class="metric-sub">estimated</p></div>
+  </div>
+
+  <div class="card">
+    <p style="font-size:12px;color:var(--color-text-secondary);margin:0 0 10px;font-weight:500">FIXED LOADS — always on</p>
+    <div class="appliance-row"><div class="app-dot" style="background:#888780"></div><span class="app-name">Refrigerator</span><span class="app-meta">150 W continuous</span><div class="bar-wrap"><div class="bar-fill" style="width:39%;background:#888780"></div></div><span class="badge badge-green">fixed</span></div>
+    <div class="appliance-row"><div class="app-dot" style="background:#888780"></div><span class="app-name">Router + modem</span><span class="app-meta">15 W continuous</span><div class="bar-wrap"><div class="bar-fill" style="width:4%;background:#888780"></div></div><span class="badge badge-green">fixed</span></div>
+    <div class="appliance-row"><div class="app-dot" style="background:#888780"></div><span class="app-name">Standby devices</span><span class="app-meta">50 W continuous</span><div class="bar-wrap"><div class="bar-fill" style="width:13%;background:#888780"></div></div><span class="badge badge-green">fixed</span></div>
+    <div class="appliance-row" style="border:none"><div class="app-dot" style="background:#888780"></div><span class="app-name">LED lighting</span><span class="app-meta">60 W avg (6–10pm)</span><div class="bar-wrap"><div class="bar-fill" style="width:16%;background:#888780"></div></div><span class="badge badge-green">fixed</span></div>
+  </div>
+
+  <div class="card">
+    <p style="font-size:12px;color:var(--color-text-secondary);margin:0 0 10px;font-weight:500">SCHEDULABLE LOADS — can be shifted</p>
+    <div class="appliance-row"><div class="app-dot" style="background:#EF9F27"></div><span class="app-name">Washing machine</span><span class="app-meta">2.0 kWh / cycle</span><div class="bar-wrap"><div class="bar-fill" style="width:70%;background:#EF9F27"></div></div><span class="badge badge-amber">shift</span></div>
+    <div class="appliance-row"><div class="app-dot" style="background:#EF9F27"></div><span class="app-name">Dishwasher</span><span class="app-meta">1.5 kWh / cycle</span><div class="bar-wrap"><div class="bar-fill" style="width:52%;background:#EF9F27"></div></div><span class="badge badge-amber">shift</span></div>
+    <div class="appliance-row"><div class="app-dot" style="background:#EF9F27"></div><span class="app-name">EV charger</span><span class="app-meta">7.4 kW (Level 2)</span><div class="bar-wrap"><div class="bar-fill" style="width:100%;background:#EF9F27"></div></div><span class="badge badge-amber">shift</span></div>
+    <div class="appliance-row" style="border:none"><div class="app-dot" style="background:#EF9F27"></div><span class="app-name">Water heater</span><span class="app-meta">2.0 kWh / heat cycle</span><div class="bar-wrap"><div class="bar-fill" style="width:70%;background:#EF9F27"></div></div><span class="badge badge-amber">shift</span></div>
+  </div>
+
+  <div class="code-block">consumption_profile = {
+  "fixed": [
+    {"name": "refrigerator",  "watts": 150, "hours": 24},
+    {"name": "router",        "watts": 15,  "hours": 24},
+    {"name": "standby",       "watts": 50,  "hours": 24},
+    {"name": "lighting",      "watts": 60,  "hours": 4},
+  ],
+  "schedulable": [
+    {"name": "washing_machine","kwh": 2.0, "duration_hrs": 1.5},
+    {"name": "dishwasher",     "kwh": 1.5, "duration_hrs": 1.0},
+    {"name": "ev_charger",     "kwh": 7.4, "duration_hrs": 1.0},
+    {"name": "water_heater",   "kwh": 2.0, "duration_hrs": 0.5},
+  ]
+}
+
+def hourly_fixed_kw(profile):
+    return sum(a["watts"] * a["hours"] for a in profile["fixed"]) / 1000 / 24
+
+def log_appliance_run(name, start_hour, kwh):
+    db.execute("""INSERT INTO consumption_log
+      (appliance, start_hour, kwh, logged_at)
+      VALUES (?,?,?,datetime('now'))""",
+      [name, start_hour, kwh])</div>
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button onclick="sendPrompt('How do I build the appliance scheduling recommendation algorithm?')">Scheduling algorithm ↗</button>
+    <button onclick="sendPrompt('How do I integrate smart meter data into the platform?')">Smart meter integration ↗</button>
+  </div>
+</div>
+
+<div id="db" class="section">
+  <div class="card">
+    <p style="font-size:12px;color:var(--color-text-secondary);margin:0 0 10px;font-weight:500">TABLE — generation_readings</p>
+    <table class="data">
+      <tr><td style="color:var(--color-text-tertiary);font-size:11px;padding-bottom:4px">COLUMN</td><td style="color:var(--color-text-tertiary);font-size:11px;padding-bottom:4px">TYPE</td><td style="color:var(--color-text-tertiary);font-size:11px;padding-bottom:4px;text-align:right">NOTE</td></tr>
+      <tr><td><code style="font-size:12px">id</code></td><td class="row-label">INTEGER</td><td><span class="badge badge-blue">PRIMARY KEY</span></td></tr>
+      <tr><td><code style="font-size:12px">timestamp</code></td><td class="row-label">DATETIME</td><td class="row-value">15-min intervals</td></tr>
+      <tr><td><code style="font-size:12px">kwh</code></td><td class="row-label">REAL</td><td class="row-value">energy generated</td></tr>
+      <tr><td><code style="font-size:12px">kw_peak</code></td><td class="row-label">REAL</td><td class="row-value">instantaneous</td></tr>
+      <tr><td><code style="font-size:12px">source</code></td><td class="row-label">TEXT</td><td class="row-value">api / simulated</td></tr>
+      <tr><td><code style="font-size:12px">weather_factor</code></td><td class="row-label">REAL</td><td class="row-value">0.0 – 1.0</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <p style="font-size:12px;color:var(--color-text-secondary);margin:0 0 10px;font-weight:500">TABLE — consumption_log</p>
+    <table class="data">
+      <tr><td style="color:var(--color-text-tertiary);font-size:11px;padding-bottom:4px">COLUMN</td><td style="color:var(--color-text-tertiary);font-size:11px;padding-bottom:4px">TYPE</td><td style="color:var(--color-text-tertiary);font-size:11px;padding-bottom:4px;text-align:right">NOTE</td></tr>
+      <tr><td><code style="font-size:12px">id</code></td><td class="row-label">INTEGER</td><td><span class="badge badge-blue">PRIMARY KEY</span></td></tr>
+      <tr><td><code style="font-size:12px">appliance</code></td><td class="row-label">TEXT</td><td class="row-value">name key</td></tr>
+      <tr><td><code style="font-size:12px">type</code></td><td class="row-label">TEXT</td><td class="row-value">fixed / schedulable</td></tr>
+      <tr><td><code style="font-size:12px">start_hour</code></td><td class="row-label">INTEGER</td><td class="row-value">0–23</td></tr>
+      <tr><td><code style="font-size:12px">kwh</code></td><td class="row-label">REAL</td><td class="row-value">energy consumed</td></tr>
+      <tr><td><code style="font-size:12px">logged_at</code></td><td class="row-label">DATETIME</td><td class="row-value">entry timestamp</td></tr>
+    </table>
+  </div>
+
+  <div class="card" style="margin-bottom:0">
+    <p style="font-size:12px;color:var(--color-text-secondary);margin:0 0 10px;font-weight:500">TABLE — surplus_slots</p>
+    <table class="data">
+      <tr><td style="color:var(--color-text-tertiary);font-size:11px;padding-bottom:4px">COLUMN</td><td style="color:var(--color-text-tertiary);font-size:11px;padding-bottom:4px">TYPE</td><td style="color:var(--color-text-tertiary);font-size:11px;padding-bottom:4px;text-align:right">NOTE</td></tr>
+      <tr><td><code style="font-size:12px">date</code></td><td class="row-label">DATE</td><td class="row-value">forecast date</td></tr>
+      <tr><td><code style="font-size:12px">hour</code></td><td class="row-label">INTEGER</td><td class="row-value">0–23</td></tr>
+      <tr><td><code style="font-size:12px">surplus_kwh</code></td><td class="row-label">REAL</td><td class="row-value">gen − fixed load</td></tr>
+      <tr><td><code style="font-size:12px">recommended</code></td><td class="row-label">BOOLEAN</td><td class="row-value">optimizer output</td></tr>
+    </table>
+  </div>
+
+  <div style="margin-top:1rem;display:flex;gap:8px;flex-wrap:wrap">
+    <button onclick="sendPrompt('Show me the FastAPI endpoint to query surplus slots for today')">Query surplus slots ↗</button>
+    <button onclick="sendPrompt('How do I migrate this schema to PostgreSQL for production?')">PostgreSQL migration ↗</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+let genChart;
+function switchTab(id){
+  document.querySelectorAll('.tab').forEach((t,i)=>{t.classList.toggle('active',['gen','cons','db'][i]===id)});
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function genCurve(cap, cloud, tilt){
+  const wx = 1 - (cloud/100)*0.8;
+  const ef = tilt/100;
+  return Array.from({length:24},(_,h)=>{
+    const angle = (h-6)*Math.PI/12;
+    const raw = Math.max(0, Math.sin(angle));
+    return +(raw * cap * wx * ef).toFixed(2);
+  });
+}
+function updateGen(){
+  const cap = +document.getElementById('sl-cap').value;
+  const cloud = +document.getElementById('sl-cloud').value;
+  const tilt = +document.getElementById('sl-tilt').value;
+  document.getElementById('lbl-cap').textContent = cap+' kW';
+  document.getElementById('lbl-cloud').textContent = cloud+'%';
+  document.getElementById('lbl-tilt').textContent = tilt+'%';
+  const curve = genCurve(cap, cloud, tilt);
+  const peak = Math.max(...curve).toFixed(1);
+  const total = curve.reduce((a,b)=>a+b,0).toFixed(1);
+  const wx = Math.round((1-(cloud/100)*0.8)*100);
+  const wxLabel = cloud<20?'clear sky':cloud<50?'partly cloudy':'overcast';
+  document.getElementById('peak-out').textContent = peak+' kW';
+  document.getElementById('total-out').textContent = total+' kWh';
+  document.getElementById('wx-out').textContent = wx+'%';
+  document.querySelector('#gen .metric:nth-child(3) .metric-sub').textContent = wxLabel;
+  genChart.data.datasets[0].data = curve;
+  genChart.update('none');
+  document.getElementById('gen-code').textContent =
+`import math, requests
+
+PANEL_KW   = ${cap}
+CLOUD_PCT  = ${cloud}   # from OpenWeatherMap clouds.all
+TILT_EFF   = ${(tilt/100).toFixed(2)}
+
+def solar_curve_kw(hour):
+    angle = (hour - 6) * math.pi / 12
+    raw   = max(0, math.sin(angle))
+    wx    = 1 - (CLOUD_PCT / 100) * 0.8
+    return round(raw * PANEL_KW * wx * TILT_EFF, 3)
+
+def fetch_weather_factor(lat, lon, api_key):
+    url = f"https://api.openweathermap.org/data/2.5/weather"
+    r   = requests.get(url, params={"lat":lat,"lon":lon,"appid":api_key})
+    clouds = r.json()["clouds"]["all"]
+    return round(1 - (clouds / 100) * 0.8, 2)
+
+# Store to DB every 15 min via APScheduler
+def store_reading(kwh, source="simulated"):
+    db.execute("""INSERT INTO generation_readings
+      (timestamp, kwh, source, weather_factor)
+      VALUES (datetime('now'), ?, ?, ?)""",
+      [kwh, source, wx])`;
+}
+window.addEventListener('load',()=>{
+  const ctx = document.getElementById('gen-chart').getContext('2d');
+  const hours = Array.from({length:24},(_,i)=>i+':00');
+  const isDark = matchMedia('(prefers-color-scheme:dark)').matches;
+  const gridCol = isDark?'rgba(255,255,255,0.08)':'rgba(0,0,0,0.06)';
+  const textCol = isDark?'#9c9a92':'#73726c';
+  genChart = new Chart(ctx,{
+    type:'bar',
+    data:{
+      labels:hours,
+      datasets:[{
+        label:'Generation (kW)',
+        data:genCurve(5,15,90),
+        backgroundColor:'#EF9F27',
+        borderRadius:3,
+        borderSkipped:false
+      }]
+    },
+    options:{
+      responsive:true,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw.toFixed(2)+' kW'}}},
+      scales:{
+        x:{ticks:{font:{size:11},color:textCol,maxTicksLimit:8},grid:{color:gridCol}},
+        y:{ticks:{font:{size:11},color:textCol,callback:v=>v+' kW'},grid:{color:gridCol},beginAtZero:true}
+      }
+    }
+  });
+  updateGen();
+});
+</script>

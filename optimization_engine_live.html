@@ -1,0 +1,319 @@
+
+<style>
+.tab-bar{display:flex;gap:4px;margin-bottom:1.5rem;border-bottom:0.5px solid var(--color-border-tertiary);padding-bottom:0}
+.tab{padding:8px 16px;font-size:13px;font-weight:500;border:none;background:none;color:var(--color-text-secondary);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.active{color:var(--color-text-primary);border-bottom-color:var(--color-text-primary)}
+.section{display:none}.section.active{display:block}
+.card{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:1rem 1.25rem;margin-bottom:1rem}
+.metric-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:1rem}
+.metric{background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:.65rem .9rem}
+.metric-label{font-size:11px;color:var(--color-text-secondary);margin:0 0 3px}
+.metric-value{font-size:18px;font-weight:500;color:var(--color-text-primary);margin:0}
+.metric-sub{font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0}
+.srow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:0.5px solid var(--color-border-tertiary)}
+.srow:last-child{border-bottom:none}
+.app-name{font-size:13px;font-weight:500;color:var(--color-text-primary);width:130px;flex-shrink:0}
+.app-detail{font-size:12px;color:var(--color-text-secondary);flex:1}
+.badge{display:inline-block;font-size:11px;font-weight:500;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.badge-green{background:#EAF3DE;color:#27500A}
+.badge-amber{background:#FAEEDA;color:#633806}
+.badge-red{background:#FCEBEB;color:#791F1F}
+.badge-blue{background:#E6F1FB;color:#0C447C}
+.slider-row{display:flex;align-items:center;gap:10px;margin-bottom:.65rem}
+.slider-label{font-size:12px;color:var(--color-text-secondary);width:120px;flex-shrink:0}
+.slider-val{font-size:12px;font-weight:500;color:var(--color-text-primary);width:48px;text-align:right;flex-shrink:0}
+.code-block{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:1rem;font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-primary);white-space:pre;overflow-x:auto;margin:0 0 1rem;line-height:1.6}
+.score-bar{height:6px;border-radius:3px;background:var(--color-background-secondary);overflow:hidden;flex:1;min-width:50px}
+.score-fill{height:100%;border-radius:3px;transition:width .3s}
+canvas{display:block;width:100%!important}
+.sec-label{font-size:11px;color:var(--color-text-secondary);font-weight:500;letter-spacing:.04em;margin:0 0 8px}
+</style>
+
+<h2 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Live optimization engine showing surplus calculation, appliance scoring, and slot assignment</h2>
+
+<div class="tab-bar">
+  <button class="tab active" onclick="switchTab('surplus')">Surplus calc</button>
+  <button class="tab" onclick="switchTab('score')">Appliance scoring</button>
+  <button class="tab" onclick="switchTab('assign')">Slot assignment</button>
+  <button class="tab" onclick="switchTab('code')">Python code</button>
+</div>
+
+<div id="surplus" class="section active">
+  <div class="card" style="padding-bottom:.75rem">
+    <div class="slider-row"><span class="slider-label">Panel capacity</span><input type="range" min="1" max="10" step="1" value="5" id="s-cap" style="flex:1" oninput="runAll()"><span class="slider-val" id="l-cap">5 kW</span></div>
+    <div class="slider-row"><span class="slider-row-label"></span></div>
+    <div class="slider-row"><span class="slider-label">Cloud cover</span><input type="range" min="0" max="90" step="5" value="20" id="s-cloud" style="flex:1" oninput="runAll()"><span class="slider-val" id="l-cloud">20%</span></div>
+    <div class="slider-row" style="margin-bottom:0"><span class="slider-label">Fixed load</span><input type="range" min="0.1" max="1.5" step="0.1" value="0.4" id="s-fixed" style="flex:1" oninput="runAll()"><span class="slider-val" id="l-fixed">0.4 kW</span></div>
+  </div>
+
+  <div class="metric-row">
+    <div class="metric"><p class="metric-label">Peak surplus</p><p class="metric-value" id="m-peak">—</p><p class="metric-sub">best hour</p></div>
+    <div class="metric"><p class="metric-label">Surplus hours</p><p class="metric-value" id="m-hrs">—</p><p class="metric-sub">gen > fixed</p></div>
+    <div class="metric"><p class="metric-label">Total surplus</p><p class="metric-value" id="m-tot">—</p><p class="metric-sub">free solar kWh</p></div>
+    <div class="metric"><p class="metric-label">Grid dependency</p><p class="metric-value" id="m-grid">—</p><p class="metric-sub">non-solar hours</p></div>
+  </div>
+
+  <div class="card">
+    <canvas id="surplus-chart" height="160"></canvas>
+  </div>
+</div>
+
+<div id="score" class="section">
+  <div class="card">
+    <p class="sec-label">HOW EACH APPLIANCE IS SCORED</p>
+    <p style="font-size:13px;color:var(--color-text-secondary);margin:0 0 12px;line-height:1.6">For each appliance, a sliding window of its duration scans all 24 hours. The window position with the highest summed surplus is its best slot. Score = that maximum sum ÷ appliance kWh needed × 100.</p>
+    <div id="score-list"></div>
+  </div>
+  <div class="card" style="margin-bottom:0">
+    <canvas id="score-chart" height="140"></canvas>
+  </div>
+</div>
+
+<div id="assign" class="section">
+  <div class="card">
+    <p class="sec-label">GREEDY ASSIGNMENT — largest loads first</p>
+    <div id="assign-list"></div>
+  </div>
+  <div class="card" style="margin-bottom:0">
+    <p class="sec-label">HOURLY PLAN — generation vs scheduled loads</p>
+    <canvas id="assign-chart" height="160"></canvas>
+  </div>
+</div>
+
+<div id="code" class="section">
+  <div class="code-block">import math, requests
+
+FIXED_KW = 0.4   # always-on baseline
+
+APPLIANCES = [
+  {"name":"EV charger",     "kwh":7.4, "dur":1.0},
+  {"name":"Washing machine","kwh":2.0, "dur":1.5},
+  {"name":"Dishwasher",     "kwh":1.5, "dur":1.0},
+  {"name":"Water heater",   "kwh":2.0, "dur":0.5},
+]
+
+# --- Step 1: build generation curve ---
+def solar_curve(panel_kw, cloud_pct):
+    wx = 1 - (cloud_pct / 100) * 0.8
+    return [
+        round(max(0, math.sin((h-6)*math.pi/12))
+              * panel_kw * wx, 3)
+        for h in range(24)
+    ]
+
+# --- Step 2: compute hourly surplus ---
+def surplus_curve(gen, fixed_kw):
+    return [round(g - fixed_kw, 3) for g in gen]
+
+# --- Step 3: score each appliance ---
+def score_appliance(surplus, dur_hrs, kwh):
+    window = int(dur_hrs * 2)      # 30-min slots
+    sur_30 = [s/2 for s in surplus for _ in range(2)]
+    best_sum, best_start = 0, 0
+    for i in range(len(sur_30) - window + 1):
+        w_sum = sum(max(0,s) for s in sur_30[i:i+window])
+        if w_sum > best_sum:
+            best_sum, best_start = w_sum, i
+    score = round((best_sum / kwh) * 100, 1)
+    return {"score": score, "start_slot": best_start,
+            "start_hr": best_start // 2}
+
+# --- Step 4: greedy slot assignment ---
+def assign_slots(surplus, appliances):
+    remaining = surplus[:]
+    schedule = []
+    for app in sorted(appliances,
+                      key=lambda a: a["kwh"], reverse=True):
+        result = score_appliance(remaining, app["dur"],
+                                 app["kwh"])
+        h = result["start_hr"]
+        dur = int(app["dur"])
+        for i in range(h, min(h+dur+1, 24)):
+            remaining[i] = max(0, remaining[i]
+                               - app["kwh"]/max(dur,1))
+        schedule.append({**app, **result})
+    return schedule
+
+# --- Step 5: tomorrow's forecast ---
+def forecast_generation(lat, lon, api_key, panel_kw):
+    r = requests.get(
+      "https://api.openweathermap.org/data/2.5/forecast",
+      params={"lat":lat,"lon":lon,"appid":api_key,"cnt":8}
+    )
+    blocks = r.json()["list"]
+    tomorrow = {}
+    for b in blocks:
+        hour = int(b["dt_txt"][11:13])
+        cloud = b["clouds"]["all"]
+        for h in range(hour, hour+3):
+            tomorrow[h] = solar_curve(panel_kw, cloud)[h]
+    return tomorrow</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button onclick="sendPrompt('How do I expose this optimizer as a FastAPI endpoint?')">FastAPI endpoint ↗</button>
+    <button onclick="sendPrompt('How do I improve the scoring algorithm with battery storage?')">Add battery storage ↗</button>
+    <button onclick="sendPrompt('How do I show these recommendations in the React dashboard?')">React dashboard ↗</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const APPLIANCES=[
+  {name:"EV charger",     kwh:7.4, dur:1.0, color:"#378ADD"},
+  {name:"Washing machine",kwh:2.0, dur:1.5, color:"#EF9F27"},
+  {name:"Dishwasher",     kwh:1.5, dur:1.0, color:"#1D9E75"},
+  {name:"Water heater",   kwh:2.0, dur:0.5, color:"#D85A30"},
+];
+let sChart, scChart, aChart;
+const isDark=matchMedia('(prefers-color-scheme:dark)').matches;
+const gridCol=isDark?'rgba(255,255,255,0.07)':'rgba(0,0,0,0.05)';
+const textCol=isDark?'#9c9a92':'#73726c';
+
+function switchTab(id){
+  document.querySelectorAll('.tab').forEach((t,i)=>{t.classList.toggle('active',['surplus','score','assign','code'][i]===id)});
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  setTimeout(()=>{if(sChart)sChart.resize();if(scChart)scChart.resize();if(aChart)aChart.resize();},50);
+}
+
+function solarCurve(cap,cloud){
+  const wx=1-(cloud/100)*0.8;
+  return Array.from({length:24},(_,h)=>+(Math.max(0,Math.sin((h-6)*Math.PI/12))*cap*wx).toFixed(3));
+}
+function surplusCurve(gen,fixed){return gen.map(g=>+(g-fixed).toFixed(3));}
+
+function scoreApp(surplus,dur,kwh){
+  const slots=Math.round(dur*2);
+  const s30=surplus.flatMap(s=>[s/2,s/2]);
+  let best=0,bStart=0;
+  for(let i=0;i<=s30.length-slots;i++){
+    const sum=s30.slice(i,i+slots).reduce((a,b)=>a+Math.max(0,b),0);
+    if(sum>best){best=sum;bStart=i;}
+  }
+  return {score:+(best/kwh*100).toFixed(1),startHr:Math.floor(bStart/2),bestSum:+best.toFixed(2)};
+}
+
+function greedyAssign(surplus,apps){
+  const rem=surplus.slice();
+  return [...apps].sort((a,b)=>b.kwh-a.kwh).map(app=>{
+    const r=scoreApp(rem,app.dur,app.kwh);
+    const h=r.startHr, d=Math.ceil(app.dur);
+    for(let i=h;i<Math.min(h+d+1,24);i++) rem[i]=Math.max(0,rem[i]-app.kwh/Math.max(d,1));
+    return {...app,...r};
+  });
+}
+
+function runAll(){
+  const cap=+document.getElementById('s-cap').value;
+  const cloud=+document.getElementById('s-cloud').value;
+  const fixed=+document.getElementById('s-fixed').value;
+  document.getElementById('l-cap').textContent=cap+' kW';
+  document.getElementById('l-cloud').textContent=cloud+'%';
+  document.getElementById('l-fixed').textContent=fixed.toFixed(1)+' kW';
+
+  const gen=solarCurve(cap,cloud);
+  const sur=surplusCurve(gen,fixed);
+  const posHrs=sur.filter(s=>s>0).length;
+  const totSur=sur.reduce((a,b)=>a+Math.max(0,b),0);
+  const peak=Math.max(...sur);
+  const gridHrs=24-posHrs;
+
+  document.getElementById('m-peak').textContent=peak.toFixed(2)+' kW';
+  document.getElementById('m-hrs').textContent=posHrs+' hrs';
+  document.getElementById('m-tot').textContent=totSur.toFixed(1)+' kWh';
+  document.getElementById('m-grid').textContent=gridHrs+' hrs';
+
+  const hours=Array.from({length:24},(_,i)=>(i<10?'0':'')+i+':00');
+  const barColors=sur.map(s=>s>0?'#639922':'#E24B4A');
+
+  if(!sChart){
+    sChart=new Chart(document.getElementById('surplus-chart').getContext('2d'),{
+      type:'bar',
+      data:{labels:hours,datasets:[
+        {label:'Generation',data:gen,backgroundColor:'#EF9F27',borderRadius:2,order:2},
+        {label:'Surplus / deficit',data:sur,backgroundColor:barColors,borderRadius:2,order:1,type:'bar'},
+      ]},
+      options:{responsive:true,plugins:{legend:{labels:{font:{size:11},color:textCol}}},scales:{
+        x:{ticks:{font:{size:10},color:textCol,maxTicksLimit:8},grid:{color:gridCol}},
+        y:{ticks:{font:{size:11},color:textCol,callback:v=>v+' kW'},grid:{color:gridCol},beginAtZero:true}
+      }}
+    });
+  } else {
+    sChart.data.datasets[0].data=gen;
+    sChart.data.datasets[1].data=sur;
+    sChart.data.datasets[1].backgroundColor=barColors;
+    sChart.update('none');
+  }
+
+  const scored=APPLIANCES.map(a=>({...a,...scoreApp(sur,a.dur,a.kwh)}));
+  const maxScore=Math.max(...scored.map(s=>s.score),1);
+  const scoreHTML=scored.map(a=>{
+    const pct=Math.min(100,Math.round(a.score/maxScore*100));
+    const badge=a.score>=70?'badge-green':a.score>=40?'badge-amber':'badge-red';
+    const badgeTxt=a.score>=70?'high fit':a.score>=40?'medium fit':'low fit';
+    return `<div class="srow">
+      <span class="app-name">${a.name}</span>
+      <span class="app-detail">${a.kwh} kWh · ${a.dur}h · best start ${a.startHr}:00</span>
+      <div class="score-bar"><div class="score-fill" style="width:${pct}%;background:${a.color}"></div></div>
+      <span style="font-size:12px;font-weight:500;color:var(--color-text-primary);width:36px;text-align:right">${a.score}</span>
+      <span class="badge ${badge}">${badgeTxt}</span>
+    </div>`;
+  }).join('');
+  document.getElementById('score-list').innerHTML=scoreHTML;
+
+  if(!scChart){
+    scChart=new Chart(document.getElementById('score-chart').getContext('2d'),{
+      type:'bar',
+      data:{labels:scored.map(a=>a.name),datasets:[{
+        label:'Fit score',data:scored.map(a=>a.score),
+        backgroundColor:scored.map(a=>a.color),borderRadius:4
+      }]},
+      options:{indexAxis:'y',responsive:true,plugins:{legend:{display:false}},scales:{
+        x:{min:0,max:Math.max(110,maxScore+10),ticks:{font:{size:11},color:textCol,callback:v=>v},grid:{color:gridCol}},
+        y:{ticks:{font:{size:12},color:textCol},grid:{color:gridCol}}
+      }}
+    });
+  } else {
+    scChart.data.datasets[0].data=scored.map(a=>a.score);
+    scChart.update('none');
+  }
+
+  const assigned=greedyAssign(sur,APPLIANCES);
+  const loadByHour=new Array(24).fill(0);
+  assigned.forEach(a=>{
+    const h=a.startHr,d=Math.ceil(a.dur);
+    for(let i=h;i<Math.min(h+d,24);i++) loadByHour[i]+=a.kwh/Math.max(d,1);
+  });
+
+  const assignHTML=assigned.map(a=>{
+    const endHr=Math.min(24,a.startHr+Math.ceil(a.dur));
+    const covered=Math.min(a.bestSum,a.kwh);
+    const pctCovered=Math.round(covered/a.kwh*100);
+    const badge=pctCovered>=80?'badge-green':pctCovered>=50?'badge-amber':'badge-red';
+    return `<div class="srow">
+      <span class="app-name">${a.name}</span>
+      <span class="app-detail">Run ${a.startHr}:00 – ${endHr}:00 · ${a.kwh} kWh needed</span>
+      <span class="badge ${badge}">${pctCovered}% solar covered</span>
+    </div>`;
+  }).join('');
+  document.getElementById('assign-list').innerHTML=assignHTML;
+
+  if(!aChart){
+    aChart=new Chart(document.getElementById('assign-chart').getContext('2d'),{
+      type:'bar',
+      data:{labels:hours,datasets:[
+        {label:'Generation',data:gen,backgroundColor:'#EF9F27',borderRadius:2,order:2},
+        {label:'Scheduled load',data:loadByHour,backgroundColor:'#378ADD',borderRadius:2,order:1},
+      ]},
+      options:{responsive:true,plugins:{legend:{labels:{font:{size:11},color:textCol}}},scales:{
+        x:{ticks:{font:{size:10},color:textCol,maxTicksLimit:8},grid:{color:gridCol}},
+        y:{ticks:{font:{size:11},color:textCol,callback:v=>v+' kW'},grid:{color:gridCol},beginAtZero:true}
+      }}
+    });
+  } else {
+    aChart.data.datasets[0].data=gen;
+    aChart.data.datasets[1].data=loadByHour;
+    aChart.update('none');
+  }
+}
+window.addEventListener('load',runAll);
+</script>
